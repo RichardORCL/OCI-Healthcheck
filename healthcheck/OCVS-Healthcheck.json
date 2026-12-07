@@ -74,8 +74,8 @@
             },
             {
               "id": "inv-b-security-builds",
-              "label": "Are vCenter and ESXi on builds that fix the current critical advisories (VMSA-2026-0009, -0010 and -0011)?",
-              "description": "Check exact build numbers, not update labels. The 19 Nov 2026 emergency builds (vCenter 9.1.1.0200 / 9.0.2.0200) fix CVE-2026-123890 only, not CVE-2026-123903.<br>\n<br>\n<b>Minimum fixed versions:</b>\n<ul>\n  <li>vCenter: 9.1.2, 9.0.2.0300 or 8.0 U3m (no public fix for 7.0)</li>\n  <li>ESX: 9.1.2 or 8.0 U3m (check the live response matrix for 9.0)</li>\n  <li>VCF Operations / HCX (VMSA-2026-0010): patched, or HTTP/2 disabled as interim workaround</li>\n</ul>\nUse the version/build query in the item above and compare with the advisory's response matrix.",
+              "label": "Are vCenter and ESXi on builds that fix the current critical advisories (VMSA-2026-0009 and -0011)?",
+              "description": "Check exact build numbers, not update labels.<br>\n<br>\n<b>Minimum fixed versions for OCVS (vSphere 8):</b>\n<ul>\n  <li>vCenter 8.0 U3m: fixes both CVE-2026-123890 (VMSA-2026-0009, exploited) and CVE-2026-123903 (VMSA-2026-0011, public exploit)</li>\n  <li>ESXi 8.0 U3m (ESXi80U3m-25926933); interim workaround for the two I/O filter bugs in KB463535. Host reboot required</li>\n  <li>vSphere 7.0: no public fix for either vCenter flaw (extended support only). Plan the upgrade to vSphere 8</li>\n  <li>Aria Operations 8.18.x, if deployed (VMSA-2026-0010): patched, or HTTP/2 disabled as interim workaround</li>\n</ul>\nUse the version/build query in the item above and compare with the advisory's response matrix.",
               "links": [
                 {
                   "text": "Broadcom VMSA-2026-0011",
@@ -119,17 +119,6 @@
               "description": "Check by going to the vcenter appliance management page on port 5480. Go to update section and click on settings. The configured repo should have an unique token in the URL, example: https://vapp-updates.vmware.com/vai-catalog/valm/vmw/[unique_token]/version.latest/\n\nInformation can also be retrieved using powershell:",
               "commands": [
                 "# Connect to vCenter appliance / REST-style CIS API\n$cisConnection = Connect-CisServer -Server $vc -Credential $cred -Force -ErrorAction Stop\n\n# Query VCSA update policy\n$updatePolicyService = Get-CisService -Name \"com.vmware.appliance.update.policy\" -Server $cisConnection\n$updatePolicyService.get()\n"
-              ]
-            },
-            {
-              "id": "inv-b-vcf91-plan",
-              "label": "Is there a plan to move to VCF 9.1 before vSphere 8 support ends (11 Oct 2027)?",
-              "description": "Broadcom ties TLS Profiles, the new certificate management and its upcoming post-quantum (hybrid ML-KEM) TLS features to VCF 9.1.",
-              "links": [
-                {
-                  "text": "Broadcom: post-quantum cryptography update for VCF (Dec 2026)",
-                  "url": "https://blogs.vmware.com/cloud-foundation/2026/12/04/post-quantum-cryptography-vcf-update/"
-                }
               ]
             }
           ],
@@ -840,10 +829,10 @@
             },
             {
               "id": "sec-hardening-guide",
-              "label": "Has the environment been reviewed against the VCF Security Configuration Guide?",
+              "label": "Has the environment been reviewed against the vSphere 8 Security Configuration Guide?",
               "links": [
                 {
-                  "text": "VCF security and compliance guidelines (GitHub)",
+                  "text": "Broadcom security configuration guides (GitHub)",
                   "url": "https://github.com/vmware/vcf-security-and-compliance-guidelines"
                 }
               ]
@@ -920,14 +909,14 @@
               "url": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/"
             },
             {
-              "text": "Broadcom: post-quantum cryptography update for VCF (Dec 2026)",
+              "text": "Broadcom: post-quantum roadmap (Dec 2026)",
               "url": "https://blogs.vmware.com/cloud-foundation/2026/12/04/post-quantum-cryptography-vcf-update/"
             }
           ],
           "children": [
             {
               "id": "sec-pqc-tls",
-              "label": "Do vCenter, ESXi and NSX still accept TLS 1.2? Are VCF TLS Profiles applied (VCF 9.x)?",
+              "label": "Do vCenter, ESXi and NSX still accept TLS 1.2?",
               "description": "Post-quantum key exchange only works over TLS 1.3. The second command needs OpenSSL 3.5 or later on the client and shows whether a hybrid post-quantum group is negotiated (expected: not yet on vCenter/ESXi).",
               "commands": [
                 "read -p \"Host FQDN (vCenter, ESXi or NSX): \" H\nfor v in tls1_2 tls1_3; do\n  printf \"%-7s \" \"$v\"\n  echo | openssl s_client -connect \"$H:443\" -$v 2>/dev/null | grep -m1 -E \"Cipher is|Protocol\" || echo \"not accepted\"\ndone",
@@ -976,5 +965,5 @@
     }
   ],
   "title": "OCVS Health Check",
-  "description": "<div style=\"border-left:4px solid #C74634;background:#FBEAE7;padding:10px 14px;margin:0 0 14px;border-radius:4px;\">\n<b>Important: critical VMware vulnerabilities (Nov&ndash;Dec 2026)</b><br>\nvCenter had two unauthenticated takeover flaws within a week: CVE-2026-123890, exploited as a zero-day and on CISA's known-exploited list, and CVE-2026-123903, with public exploit code. ESXi has two network-reachable code-execution flaws (CVE-2026-123910 and CVE-2026-123911). On OCVS the customer patches vCenter, ESXi and NSX, not Oracle. A default OCVS deployment lets every VM in the VCN, including workload VMs, reach vCenter.<br>\n<b>Check these first:</b>\n<ul style=\"margin:6px 0 0 18px;padding:0;\">\n<li>vCenter on 9.1.2, 9.0.2.0300 or 8.0 U3m, and ESXi on 9.1.2 or 8.0 U3m (Inventory &rsaquo; OCVS Software)</li>\n<li>Workload VMs cannot reach vCenter or ESXi management ports (Networking &rsaquo; Management control plane isolation)</li>\n<li>If vCenter was unpatched and reachable: run the compromise check before closing the patch work (Security)</li>\n</ul>\n</div>\nWalk through the health check for Oracle Cloud VMware Solution. Choose a category below or from the top bar, set a status for each item, and record your findings in the comments. Your progress is saved automatically in this browser.<br>\n<br>\n<b>Data privacy:</b> No health check results are sent to or stored on the server. Statuses and comments stay on your device in this browser only. To continue on another machine, use Export results and Import results from the menu. The only information sent to the server is optional feedback on checklist items, which maintainers use to improve the health check."
+  "description": "<div style=\"border-left:4px solid #C74634;background:#FBEAE7;padding:10px 14px;margin:0 0 14px;border-radius:4px;\">\n<b>Important: critical VMware vulnerabilities (Nov&ndash;Dec 2026)</b><br>\nvCenter had two unauthenticated takeover flaws within a week: CVE-2026-123890, exploited as a zero-day and on CISA's known-exploited list, and CVE-2026-123903, with public exploit code. ESXi has two network-reachable code-execution flaws (CVE-2026-123910 and CVE-2026-123911). On OCVS the customer patches vCenter, ESXi and NSX, not Oracle. A default OCVS deployment lets every VM in the VCN, including workload VMs, reach vCenter.<br>\n<b>Check these first:</b>\n<ul style=\"margin:6px 0 0 18px;padding:0;\">\n<li>vCenter and ESXi on 8.0 U3m (Inventory &rsaquo; OCVS Software)</li>\n<li>Workload VMs cannot reach vCenter or ESXi management ports (Networking &rsaquo; Management control plane isolation)</li>\n<li>If vCenter was unpatched and reachable: run the compromise check before closing the patch work (Security)</li>\n</ul>\n</div>\nWalk through the health check for Oracle Cloud VMware Solution. Choose a category below or from the top bar, set a status for each item, and record your findings in the comments. Your progress is saved automatically in this browser.<br>\n<br>\n<b>Data privacy:</b> No health check results are sent to or stored on the server. Statuses and comments stay on your device in this browser only. To continue on another machine, use Export results and Import results from the menu. The only information sent to the server is optional feedback on checklist items, which maintainers use to improve the health check."
 }
