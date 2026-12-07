@@ -1,5 +1,5 @@
 {
-  "exportedAt": "2026-09-07T15:34:23.669Z",
+  "exportedAt": "2026-12-07T12:00:00.000Z",
   "categories": [
     {
       "id": "inventory",
@@ -73,6 +73,32 @@
               ]
             },
             {
+              "id": "inv-b-security-builds",
+              "label": "Are vCenter and ESXi on builds that fix the current critical advisories (VMSA-2026-0009, -0010 and -0011)?",
+              "description": "Check exact build numbers, not update labels. The 19 Nov 2026 emergency builds (vCenter 9.1.1.0200 / 9.0.2.0200) fix CVE-2026-123890 only, not CVE-2026-123903.<br>\n<br>\n<b>Minimum fixed versions:</b>\n<ul>\n  <li>vCenter: 9.1.2, 9.0.2.0300 or 8.0 U3m (no public fix for 7.0)</li>\n  <li>ESX: 9.1.2 or 8.0 U3m (check the live response matrix for 9.0)</li>\n  <li>VCF Operations / HCX (VMSA-2026-0010): patched, or HTTP/2 disabled as interim workaround</li>\n</ul>\nUse the version/build query in the item above and compare with the advisory's response matrix.",
+              "links": [
+                {
+                  "text": "Broadcom VMSA-2026-0011",
+                  "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626"
+                },
+                {
+                  "text": "Broadcom VMSA-2026-0010",
+                  "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39625"
+                }
+              ]
+            },
+            {
+              "id": "inv-b-vmsa-process",
+              "label": "Is the customer subscribed to VMware Security Advisories, and is there an agreed process and timeline for applying critical patches?",
+              "description": "On OCVS the customer patches vCenter, ESXi and NSX, not Oracle. Three critical advisories in one week (Nov 2026) showed that critical vCenter fixes need to be applied outside the normal maintenance cycle.",
+              "links": [
+                {
+                  "text": "VMware Security Advisories",
+                  "url": "https://support.broadcom.com/web/ecx/security-advisory"
+                }
+              ]
+            },
+            {
               "id": "itm-mtrarbfo-2l4ks",
               "label": "Is NSX on the latest version? If not, what version are they on and what is the upgrade plan?",
               "num": "ii.",
@@ -93,6 +119,17 @@
               "description": "Check by going to the vcenter appliance management page on port 5480. Go to update section and click on settings. The configured repo should have an unique token in the URL, example: https://vapp-updates.vmware.com/vai-catalog/valm/vmw/[unique_token]/version.latest/\n\nInformation can also be retrieved using powershell:",
               "commands": [
                 "# Connect to vCenter appliance / REST-style CIS API\n$cisConnection = Connect-CisServer -Server $vc -Credential $cred -Force -ErrorAction Stop\n\n# Query VCSA update policy\n$updatePolicyService = Get-CisService -Name \"com.vmware.appliance.update.policy\" -Server $cisConnection\n$updatePolicyService.get()\n"
+              ]
+            },
+            {
+              "id": "inv-b-vcf91-plan",
+              "label": "Is there a plan to move to VCF 9.1 before vSphere 8 support ends (11 Oct 2027)?",
+              "description": "Broadcom ties TLS Profiles, the new certificate management and its upcoming post-quantum (hybrid ML-KEM) TLS features to VCF 9.1.",
+              "links": [
+                {
+                  "text": "Broadcom: post-quantum cryptography update for VCF (Dec 2026)",
+                  "url": "https://blogs.vmware.com/cloud-foundation/2026/12/04/post-quantum-cryptography-vcf-update/"
+                }
               ]
             }
           ],
@@ -170,6 +207,58 @@
           "description": "Example to query all VLAN info via cloud shell:",
           "commands": [
             "oci search resource structured-search \\\n  --query-text \"query vlan resources return allAdditionalFields\" |\njq -r '\n  [\"display-name\",\"vlan-tag\",\"cidr-block\"],\n  (.data.items[] |\n    [ .\"display-name\",\n      (.\"additional-details\".vlanTag // \"-\"),\n      (.\"additional-details\".cidrBlock // \"-\") ])\n  | @tsv' |\ncolumn -t -s $'\\t'"
+          ]
+        },
+        {
+          "id": "net-mgmt-isolation",
+          "label": "Management control plane isolation",
+          "description": "A default OCVS deployment allows <b>all protocols from the whole VCN</b> on every OCVS VLAN (vSphere, vMotion, vSAN, NSX VTEP, Edge uplinks, HCX, replication, provisioning). Workload VMs on NSX segments can route out through the Edge uplinks into the VCN and back into the vSphere VLAN, so every VM can reach vCenter and ESXi.<br>\n<br>\nWith CVE-2026-123890 (exploited zero-day, port 2012) and CVE-2026-123903 (public exploit, LDAP 389/636) neither attack needs a password, and the ESX I/O filter RCEs (CVE-2026-123910/-123911) only need network access. Isolating the management plane is the most important control for an OCVS environment.",
+          "links": [
+            {
+              "text": "Broadcom ports and protocols",
+              "url": "https://ports.broadcom.com/"
+            },
+            {
+              "text": "Broadcom VMSA-2026-0011",
+              "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626"
+            }
+          ],
+          "children": [
+            {
+              "id": "net-mgmt-nsg",
+              "label": "Are the VLAN NSGs still on the default \"allow all from the VCN\" rules?",
+              "description": "Look for ingress rules with protocol <b>all</b> and the VCN CIDR (or 0.0.0.0/0) as source. Target state: one NSG per VLAN; vMotion, vSAN, NSX VTEP, replication and provisioning only accept their own VLAN; vCenter 443/5480/22 only accept the admin path; 2012 and 389/636 only vCenter, NSX and replication peers; ESXi management only vCenter. Also check the security list of the ESXi provisioning subnet.",
+              "commands": [
+                "# Cloud Shell: ingress rules of every NSG attached to the OCVS VLANs\nread -p \"Compartment OCID that holds the OCVS VLANs: \" C\n\noci network vlan list --compartment-id \"$C\" --all |\njq -r '.data[] | [.\"display-name\", .\"cidr-block\", ((.\"nsg-ids\" // []) | join(\",\"))] | @tsv' |\nwhile IFS=$'\\t' read -r name cidr nsgs; do\n  echo; echo \"== VLAN $name ($cidr)\"\n  [ -z \"$nsgs\" ] && { echo \"   no NSG attached\"; continue; }\n  for nsg in ${nsgs//,/ }; do\n    oci network nsg rules list --nsg-id \"$nsg\" --direction INGRESS --all |\n    jq -r '.data[] | \"   proto=\\(.protocol)  source=\\(.source)  tcp=\\(.\"tcp-options\" // \"-\" | tostring)\"'\n  done\ndone"
+              ]
+            },
+            {
+              "id": "net-mgmt-workload",
+              "label": "Can workload VMs reach vCenter or ESXi management ports?",
+              "description": "Run from a test VM on <b>each</b> NSX workload segment. Every port should show closed. Only a dedicated management-tools segment (backup proxies, monitoring, DR appliances) should have explicit access.",
+              "commands": [
+                "# Linux test VM\nVC=vcenter.example.com\nESX=\"esx1.example.com esx2.example.com\"\nfor p in 443 2012 389 636 5480 22; do\n  timeout 3 bash -c \"</dev/tcp/$VC/$p\" 2>/dev/null && echo \"OPEN    $VC:$p\" || echo \"closed  $VC:$p\"\ndone\nfor h in $ESX; do for p in 443 902 22; do\n  timeout 3 bash -c \"</dev/tcp/$h/$p\" 2>/dev/null && echo \"OPEN    $h:$p\" || echo \"closed  $h:$p\"\ndone; done",
+                "# Windows test VM (PowerShell)\n$targets = @{ 'vcenter.example.com' = 443,2012,389,636,5480,22; 'esx1.example.com' = 443,902,22 }\nforeach ($t in $targets.Keys) {\n  foreach ($p in $targets[$t]) {\n    $ok = (Test-NetConnection $t -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded\n    '{0,-7} {1}:{2}' -f $(if ($ok) {'OPEN'} else {'closed'}), $t, $p\n  }\n}"
+              ]
+            },
+            {
+              "id": "net-mgmt-nsxgw",
+              "label": "Is there an NSX gateway firewall rule that blocks workload segments from the SDDC infrastructure ranges?",
+              "description": "Second layer next to the OCI NSGs: a Tier-0/Tier-1 gateway firewall rule that drops traffic from workload segments to the vSphere, vMotion, vSAN, VTEP, HCX, replication and provisioning ranges. Check the NSX licence covers the gateway firewall. Uses the NSX connection variables from the NSX version check.",
+              "commands": [
+                "$base = \"https://$nsxManager/policy/api/v1\"\n$gw = Invoke-RestMethod -Uri \"$base/infra/domains/default/gateway-policies\" -Authentication Basic -Credential $nsxCredential -SkipCertificateCheck\nforeach ($p in $gw.results) {\n  (Invoke-RestMethod -Uri \"$base$($p.path)/rules\" -Authentication Basic -Credential $nsxCredential -SkipCertificateCheck).results |\n    Select-Object @{n='Policy';e={$p.display_name}}, display_name, action,\n      @{n='Source';e={$_.source_groups -join ','}},\n      @{n='Destination';e={$_.destination_groups -join ','}},\n      @{n='AppliedTo';e={$_.scope -join ','}}\n} | Format-Table -AutoSize"
+              ]
+            },
+            {
+              "id": "net-mgmt-admin-path",
+              "label": "How do administrators reach vCenter, NSX and ESXi? Is there a single admin path (bastion subnet or OCI Bastion) with MFA?",
+              "description": "Broad on-premises ranges in the management rules, or direct access from user networks, widen the attack surface. Recent attacks (GT13 campaign, BlackNevas wipers) reached vCenter from inside the network."
+            },
+            {
+              "id": "net-mgmt-shared-vcn",
+              "label": "Does the SDDC VCN also host other workloads (OCI compute, OpenShift, databases)?",
+              "description": "Anything in the same VCN falls under the default VCN-wide rules and can reach the OCVS management plane. Prefer a separate VCN for other workloads, connected through the DRG with explicit route and security rules."
+            }
           ]
         },
         {
@@ -436,6 +525,32 @@
                   ]
                 }
               ]
+            },
+            {
+              "id": "sto-c-ransomware",
+              "label": "Ransomware and wiper resilience",
+              "description": "Recent attacks (Nov 2026) used stolen vCenter access to wipe ESXi hosts, both vCenters and all reachable backups.",
+              "children": [
+                {
+                  "id": "sto-c-immutable",
+                  "label": "Is there an immutable or offline copy of VM and vCenter backups that a vCenter or backup-server administrator cannot delete?"
+                },
+                {
+                  "id": "sto-c-restore-test",
+                  "label": "When was a restore of a VM and of vCenter last tested?"
+                },
+                {
+                  "id": "sto-c-repo-access",
+                  "label": "Who has write access to the vCenter file-based backup repository?",
+                  "description": "CVE-2026-123904 (VMSA-2026-0011) lets someone with write access to the backup repository write files as root on vCenter. Restrict write access to the backup process only.",
+                  "links": [
+                    {
+                      "text": "Broadcom VMSA-2026-0011",
+                      "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -467,7 +582,8 @@
               "label": "SSH access to vCenter",
               "commands": [
                 "ssh root@vcenter_FQDN"
-              ]
+              ],
+              "description": "SSH should be available for troubleshooting, but disabled when not in use. Attackers enable SSH on vCenter after compromise; see Security for hardening checks."
             },
             {
               "id": "tro-a-iii",
@@ -505,7 +621,8 @@
                     "ssh -i key opc@esx_ip"
                   ]
                 }
-              ]
+              ],
+              "description": "Keep the SSH service on ESXi stopped when not in use, and check the authorized_keys files for keys nobody can account for (see Security)."
             }
           ]
         },
@@ -639,6 +756,17 @@
             }
           ],
           "description": "Is <b>oci_compute_infrastructure_health</b> being monitored for OCVS compartment ?<br>\n<br>\nBy default Health monitoring notifications are emailed to the tenant administrator within one business day of the error occurring. Often this tenant administrator is not involved with OCVS. It is recommended to setup correct Alarms to OCVS administrator notification topic."
+        },
+        {
+          "id": "mon-security-logging",
+          "label": "Are vCenter, ESXi and NSX logs forwarded to a SIEM or OCI Logging, with alerts for management-plane security events?",
+          "description": "Recommended alerts:\n<ul>\n  <li>New members of the vsphere.local Administrators group or new local appliance accounts</li>\n  <li>SSH or the shell being enabled on vCenter or ESXi</li>\n  <li>Any connection from workload ranges into management ranges</li>\n  <li>Changes to NSGs on the OCVS VLANs (OCI Events / Audit)</li>\n</ul>\nVCN flow logs on the SDDC subnets (where supported) help build the traffic baseline needed before tightening NSG rules.",
+          "links": [
+            {
+              "text": "VCN Flow Logs",
+              "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/vcn_flow_logs.htm"
+            }
+          ]
         }
       ]
     },
@@ -647,7 +775,7 @@
       "route": "security",
       "title": "Security",
       "short": "Security",
-      "description": "IAM policies and compartment access for the OCVS environment and components.",
+      "description": "IAM and compartment access, management-plane hardening, compromise checks, certificates and post-quantum readiness for the OCVS environment.",
       "items": [
         {
           "id": "sec-a",
@@ -670,6 +798,163 @@
               "id": "itm-mrcfp8td-hll7f",
               "label": "If VCN/VLAN is in a separate compartment, who has access to this?",
               "num": "i."
+            }
+          ]
+        },
+        {
+          "id": "sec-hardening",
+          "label": "Management plane hardening",
+          "children": [
+            {
+              "id": "sec-hardening-esxi",
+              "label": "Is ESXi lockdown mode enabled, and are SSH and the ESXi Shell stopped when not in use?",
+              "commands": [
+                "Get-VMHost | ForEach-Object {\n  $svc   = Get-VMHostService -VMHost $_\n  $ssh   = $svc | Where-Object Key -eq 'TSM-SSH'\n  $shell = $svc | Where-Object Key -eq 'TSM'\n  [PSCustomObject]@{\n    Host     = $_.Name\n    Lockdown = $_.ExtensionData.Config.LockdownMode\n    SSH      = \"$($ssh.Running) (policy: $($ssh.Policy))\"\n    Shell    = \"$($shell.Running) (policy: $($shell.Policy))\"\n  }\n} | Format-Table -AutoSize"
+              ]
+            },
+            {
+              "id": "sec-hardening-fw",
+              "label": "Do the ESXi firewall rules for enabled services restrict the allowed IP ranges?",
+              "description": "A rule with AllIPs = True accepts connections from any source that the network lets through.",
+              "commands": [
+                "Get-VMHost | Get-VMHostFirewallException | Where-Object Enabled |\n  Select-Object VMHost, Name,\n    @{n='AllIPs';e={$_.ExtensionData.AllowedHosts.AllIp}},\n    @{n='Allowed';e={($_.ExtensionData.AllowedHosts.IpNetwork | ForEach-Object { \"$($_.Network)/$($_.PrefixLength)\" }) -join ','}} |\n  Format-Table -AutoSize"
+              ]
+            },
+            {
+              "id": "sec-hardening-usb",
+              "label": "Do VMs have virtual USB controllers they don't need?",
+              "description": "Removing unneeded USB controllers mitigates the VMSA-2026-0011 USB (XHCI) guest-escape bug, CVE-2026-123912.",
+              "commands": [
+                "Get-VM | Where-Object {\n  $_.ExtensionData.Config.Hardware.Device | Where-Object {\n    $_ -is [VMware.Vim.VirtualUSBController] -or $_ -is [VMware.Vim.VirtualUSBXHCIController]\n  }\n} | Select-Object Name, PowerState | Format-Table -AutoSize"
+              ],
+              "links": [
+                {
+                  "text": "Broadcom VMSA-2026-0011",
+                  "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626"
+                }
+              ]
+            },
+            {
+              "id": "sec-hardening-passwords",
+              "label": "Have the passwords set at provisioning (vCenter, NSX admin/root, ESXi opc) been changed, and who in the OCI tenancy can read the SDDC resource?"
+            },
+            {
+              "id": "sec-hardening-guide",
+              "label": "Has the environment been reviewed against the VCF Security Configuration Guide?",
+              "links": [
+                {
+                  "text": "VCF security and compliance guidelines (GitHub)",
+                  "url": "https://github.com/vmware/vcf-security-and-compliance-guidelines"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec-compromise",
+          "label": "Compromise check after VMSA-2026-0009 / -0011",
+          "description": "If vCenter was unpatched and reachable after September 2026, check for signs of compromise <b>before</b> closing the patch work. Patching does not remove an attacker who is already in. If anything is found, rotate the vCenter STS signing certificate and all SSO passwords. Log paths can differ per version; include rotated .gz files.",
+          "links": [
+            {
+              "text": "Rapid7: CVE-2026-123890 analysis and hunting leads",
+              "url": "https://www.rapid7.com/blog/post/ra-rapid7-analysis-vmware-vcenter-srp-authentication-bypass-to-root-cve-2026-123890/"
+            },
+            {
+              "text": "Broadcom VMSA-2026-0011",
+              "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626"
+            }
+          ],
+          "children": [
+            {
+              "id": "sec-compromise-vc",
+              "label": "vCenter: unknown SSO administrators, local accounts, directory database copies or SSH being enabled?",
+              "commands": [
+                "# On the vCenter appliance shell\n/usr/lib/vmware-vmafd/bin/dir-cli group list --name Administrators\n\nzgrep -h \"data.mdb\" /var/log/vmware/vmdird/vmdird-syslog.log*\nzgrep -h \"local-accounts\" /var/log/vmware/vapi/endpoint/endpoint-access.log* | grep POST\nzgrep -hiE \"ssh|shell\" /var/log/vmware/applmgmt/applmgmt.log* | grep -i enabl\nzgrep -h \"useradd\" /var/log/audit/audit.log*"
+              ]
+            },
+            {
+              "id": "sec-compromise-esxi",
+              "label": "ESXi: SSH keys that nobody can account for?",
+              "commands": [
+                "# On each ESXi host\nls -l /etc/ssh/keys-*/\ncat /etc/ssh/keys-root/authorized_keys /etc/ssh/keys-opc/authorized_keys 2>/dev/null"
+              ]
+            },
+            {
+              "id": "sec-compromise-sts",
+              "label": "Is the procedure to rotate the vCenter STS signing certificate documented and tested?",
+              "description": "The vCenter exploit chain steals the STS signing key to forge admin sessions. Rotating it is what locks an attacker out."
+            }
+          ]
+        },
+        {
+          "id": "sec-certs",
+          "label": "Certificates",
+          "description": "OCVS deploys vCenter with certificates from its built-in CA (VMCA). Admins who click through browser warnings won't notice a forged certificate, and the customer does not control key size or lifetime.",
+          "children": [
+            {
+              "id": "sec-certs-issuer",
+              "label": "Who issued the vCenter and NSX Manager certificates, with which key size, and when do they expire?",
+              "commands": [
+                "read -p \"vCenter or NSX Manager FQDN: \" H\necho | openssl s_client -connect \"$H:443\" -servername \"$H\" 2>/dev/null |\n  openssl x509 -noout -subject -issuer -enddate -text |\n  grep -E \"subject=|issuer=|notAfter=|Public-Key|Signature Algorithm\" | sort -u"
+              ]
+            },
+            {
+              "id": "sec-certs-trust",
+              "label": "Is the VMCA root CA trusted on admin machines (no browser warnings on the admin path)?",
+              "description": "Download it from the vCenter landing page (\"Download trusted root CA certificates\") and distribute it through group policy or MDM."
+            },
+            {
+              "id": "sec-certs-hybrid",
+              "label": "Is the vCenter Machine SSL certificate issued by the enterprise CA (Broadcom's \"hybrid mode\"), with RSA-3072 or stronger?",
+              "description": "RSA-3072 / P-384 is the NSA's interim baseline until post-quantum certificates are available. Before replacing: take a file-based vCenter backup, check the OCVS guidance, and plan to re-accept the certificate in NSX Manager, HCX and backup/DR tools."
+            }
+          ]
+        },
+        {
+          "id": "sec-pqc",
+          "label": "Post-quantum readiness (NSA advisory, Dec 2026)",
+          "description": "On 2 Dec 2026 the NSA advised an immediate push to post-quantum cryptography after AI-driven discoveries weakened some cryptography in use today. vCenter and ESXi cannot negotiate post-quantum key exchange yet (Broadcom: hybrid ML-KEM TLS comes first, no date). Data at rest (vSAN, VM and vMotion encryption, AES-256) is not affected. Until PQC is available, management-plane isolation is the compensating control.",
+          "links": [
+            {
+              "text": "NSA/CISA/ONCD joint statement (2 Dec 2026)",
+              "url": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/"
+            },
+            {
+              "text": "Broadcom: post-quantum cryptography update for VCF (Dec 2026)",
+              "url": "https://blogs.vmware.com/cloud-foundation/2026/12/04/post-quantum-cryptography-vcf-update/"
+            }
+          ],
+          "children": [
+            {
+              "id": "sec-pqc-tls",
+              "label": "Do vCenter, ESXi and NSX still accept TLS 1.2? Are VCF TLS Profiles applied (VCF 9.x)?",
+              "description": "Post-quantum key exchange only works over TLS 1.3. The second command needs OpenSSL 3.5 or later on the client and shows whether a hybrid post-quantum group is negotiated (expected: not yet on vCenter/ESXi).",
+              "commands": [
+                "read -p \"Host FQDN (vCenter, ESXi or NSX): \" H\nfor v in tls1_2 tls1_3; do\n  printf \"%-7s \" \"$v\"\n  echo | openssl s_client -connect \"$H:443\" -$v 2>/dev/null | grep -m1 -E \"Cipher is|Protocol\" || echo \"not accepted\"\ndone",
+                "echo | openssl s_client -connect \"$H:443\" -groups X25519MLKEM768:X25519 2>&1 | grep -iE \"Negotiated TLS1.3 group|Server Temp Key\""
+              ]
+            },
+            {
+              "id": "sec-pqc-links",
+              "label": "Which management connections leave OCI or the region, and what do they carry?",
+              "description": "These use classical key exchange today and are the first to review for \"harvest now, decrypt later\" risk:\n<ul>\n  <li>HCX, vSphere Replication or Live Recovery links to on-premises or other regions</li>\n  <li>Backup traffic and backup copies in other regions</li>\n  <li>External key servers (KMIP) for vSAN / VM encryption</li>\n  <li>External identity providers (AD/LDAPS, federation)</li>\n  <li>Site-to-Site VPN and FastConnect paths used for management</li>\n</ul>"
+            },
+            {
+              "id": "sec-pqc-encryption",
+              "label": "Which encryption is in use: vSAN data-at-rest, vSAN data-in-transit, VM encryption, vMotion encryption, and which key provider?",
+              "commands": [
+                "# vMotion encryption setting per VM (disabled / opportunistic / required)\nGet-VM | Select-Object Name, @{n='vMotionEncryption';e={$_.ExtensionData.Config.MigrateEncryption}} |\n  Sort-Object vMotionEncryption | Format-Table -AutoSize"
+              ]
+            },
+            {
+              "id": "sec-pqc-apps",
+              "label": "Are internet-facing applications on OCVS fronted by a post-quantum capable TLS endpoint?",
+              "description": "Options today: Avi Load Balancer (hybrid post-quantum TLS 1.3), or guest operating systems with hybrid ML-KEM enabled (Oracle Linux 9.7+/10.1, RHEL 9.8+/10.2+, Java 27)."
+            },
+            {
+              "id": "sec-pqc-plan",
+              "label": "Does the customer have a cryptographic inventory and a PQC migration plan, and has it asked Oracle, Broadcom and other vendors for their PQC roadmaps?",
+              "description": "UK NCSC milestones: migration plan by 2028, highest-priority systems by 2031, all systems by 2035."
             }
           ]
         }
